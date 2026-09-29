@@ -6,8 +6,9 @@
 //#define __DEBUG__
 //#define __TESTING__
 
-#define NUM_ICH 8
-#define IIR_ALPHA 0.2f
+#define NUM_ICH 8 //was 8
+#define IIR_ALPHA 0.8f
+#define BUFFER_LEN 100
 
 union MAX1161X_intf_u{
   struct {
@@ -19,12 +20,15 @@ union MAX1161X_intf_u{
 int8_t MAX1161X_I2C_Read(uint8_t *buf, uint32_t len, void *intf_ptr);
 int8_t MAX1161X_I2C_Write(const uint8_t *buf, uint32_t len, void *intf_ptr);
 void MAX1161X_Delay_us(uint32_t period_us);
+float averageReadings(float *arr, size_t len);
 
 int8_t filters_init(IIR_Filter_t *f, uint32_t num_filters);
 
 MAX1161X_Dev_t adc = {0};
 IIR_Filter_t filters[NUM_ICH] = {0};
-MAX1161X_intf_u adc_intf = {MAX11615_I2C_ADDR, &Wire1};
+MAX1161X_intf_u adc_intf = {MAX11615_I2C_ADDR, &Wire};
+float readings[NUM_ICH][BUFFER_LEN] = {0};
+uint32_t r_ind = 0;
 
 void setup() {
   pinMode(LED_BUILTIN, OUTPUT);
@@ -51,7 +55,7 @@ void setup() {
   while(1)
     delay(100);
   #endif
-  max1161x_setExternalVRef(1.024, &adc);
+  max1161x_setExternalVRef(3.291, &adc);
   Serial.printf("Chip found and configured\n");
 }
 
@@ -62,15 +66,21 @@ void loop() {
   float volts[NUM_ICH] = {0};
   while(millis() - st < 1000){
       for (uint8_t i = 0; i < NUM_ICH; i++){
-        if (MAX1161X_STATUS_OK == max1161x_readADC_singleEnded(0b0111, &volts[i], &adc)){
-          IIR_Filter_Update(volts[i], &filters[i]);
+        if (MAX1161X_STATUS_OK == max1161x_readADC_singleEnded(i, &volts[i], &adc)){
+          //IIR_Filter_Update(volts[i], &filters[i]);
+          readings[i][r_ind] = volts[i];
+        }
+        r_ind++;
+        if (r_ind >= BUFFER_LEN){
+          for (uint8_t i = 0; i < NUM_ICH; i++) IIR_Filter_Update(averageReadings(readings[i], BUFFER_LEN), &filters[i]);
+          r_ind = 0;
         }
       }
       c++;
     ;
   }
   for (uint8_t i = 0; i < NUM_ICH; i++){
-    //Serial.printf("%04f,", volts[i]);
+    //Serial.printf("%04f,", averageReadings(readings[i], BUFFER_LEN));
     Serial.printf("%04f,", filters[i].out);
   }
   Serial.printf("%lu | 0x%02x 0x%02x\n", c, adc.setup.byte, adc.config.byte);
@@ -123,4 +133,10 @@ int8_t filters_init(IIR_Filter_t *f, uint32_t num_filters){
     IIR_Filter_Init(IIR_ALPHA, &f[i]);
   }
   return 1;
+}
+
+float averageReadings(float *arr, size_t len){
+  float sum = 0;
+  for (size_t i = 0; i<len; i++) sum += arr[i];
+  return sum/len;
 }
