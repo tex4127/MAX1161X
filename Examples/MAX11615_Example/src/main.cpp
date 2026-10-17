@@ -81,7 +81,7 @@ void loop() {
   unsigned long st = millis();
   while(millis() - st < 1000){
     for (uint8_t i = 0 ; i < NUM_AIN; i++){
-      max1161x_readADC_differential(MAX1161X_CS_AIN0, &AIN_Buffers[i][buffer_ind], &adc);
+      max1161x_readADC_singleEnded(MAX1161X_CS_AIN0, &AIN_Buffers[i][buffer_ind], &adc);
     }
     buffer_ind++;
     if(buffer_ind >= BUFFER_LEN){
